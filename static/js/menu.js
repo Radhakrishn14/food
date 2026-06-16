@@ -98,7 +98,9 @@ function renderMenu(items) {
     }
 
     items.forEach(item => {
-        const imageUrl = item.image ? item.image : "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=800&q=80";
+        const imageUrl = item.image
+    ? `/static/uploads/${item.image}`
+    : "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=800&q=80";
         const cardHtml = `
             <div class="col">
                 <div class="card h-100">

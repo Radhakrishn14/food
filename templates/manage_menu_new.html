@@ -311,6 +311,9 @@
                     <div class="menu-item" data-id="{{ item.id }}">
                         <div class="row align-items-center">
                             <div class="col-md-8">
+                                {% if item.image %}
+                                <img src="{{ url_for('static', filename='uploads/' + item.image) }}" alt="{{ item.name }}" style="max-width: 100%; height: auto; border-radius: 8px; margin-bottom: 10px;">
+                                {% endif %}
                                 <h6>{{ item.name }}</h6>
                                 <p class="mb-2">{{ item.description }}</p>
                                 <!-- Updated to ₹ Rupee format -->

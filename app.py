@@ -12,8 +12,10 @@ from datetime import datetime
 
 app = Flask(__name__)
 app.secret_key = "restaurant_secret_2024"
-app.config['UPLOAD_FOLDER'] = 'uploads'
+UPLOAD_FOLDER = 'static/uploads'
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # Use a single canonical database path inside instance/
 DATABASE = os.path.join('instance', 'database.db')
