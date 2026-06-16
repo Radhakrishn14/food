@@ -163,19 +163,23 @@ def home():
     """Redirect to table 1"""
     return redirect('/table/1')
 
-@app.route('/table/<int:table_id>')
-def menu(table_id):
+@app.route('/table/')
+def table_root():
+    return redirect('/table/1')
+
+@app.route('/table/<int:table_no>')
+def table_menu(table_no):
     """Customer menu page for specific table"""
     conn = get_db_connection()
     c = conn.cursor()
-    c.execute("SELECT * FROM restaurant_tables WHERE table_number = ?", (table_id,))
+    c.execute("SELECT * FROM restaurant_tables WHERE table_number = ?", (table_no,))
     table = c.fetchone()
     conn.close()
     
     if not table:
         return "Table not found", 404
     
-    return render_template('menu_new.html', table_number=table_id)
+    return render_template('menu_new.html', table_number=table_no)
 
 @app.route('/api/menu')
 def api_menu():
@@ -644,7 +648,7 @@ def generate_qr(table_number):
             box_size=10,
             border=4,
         )
-        url = f"http://localhost:5000/table/{table_number}"
+        url = request.host_url.rstrip('/') + f"/table/{table_number}"
         qr.add_data(url)
         qr.make(fit=True)
         
