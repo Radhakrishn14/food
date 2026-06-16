@@ -9,6 +9,13 @@ except Exception:
     qrcode = None
 from io import BytesIO
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+def format_ist(timestamp):
+    dt = datetime.fromisoformat(timestamp)
+    dt = dt.replace(tzinfo=ZoneInfo("UTC"))
+    ist = dt.astimezone(ZoneInfo("Asia/Kolkata"))
+    return ist.strftime("%d-%m-%Y %I:%M %p")
 
 app = Flask(__name__)
 app.secret_key = "restaurant_secret_2024"
@@ -232,17 +239,24 @@ def place_order():
 
 @app.route('/success/<int:order_id>')
 def success(order_id):
-    """Order success page"""
     conn = get_db_connection()
     c = conn.cursor()
     c.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
     order = c.fetchone()
     conn.close()
-    
+
     if not order:
         return "Order not found", 404
-    
-    return render_template('success_new.html', order=dict(order))
+
+    order_dict = dict(order)
+
+    if order_dict.get('created_at'):
+        order_dict['created_at'] = format_ist(order_dict['created_at'])
+
+    return render_template(
+        'success_new.html',
+        order=order_dict
+    )
 
 # ===========================
 # AUTHENTICATION ROUTES
@@ -338,7 +352,7 @@ def dashboard():
             'id': row[0],
             'table_no': row[1],
             'total_amount': row[2],
-            'created_at': row[3],
+            'created_at': format_ist(row[3]) if row[3] else '',
             'status': row[4],
             'order_items': row[5]
         })
@@ -475,7 +489,7 @@ def api_all_orders():
             'id': row[0],
             'table_no': row[1],
             'total_amount': row[2],
-            'created_at': row[3],
+            'created_at': format_ist(row[3]) if row[3] else '',
             'status': row[4],
             'order_items': row[5]
         })
