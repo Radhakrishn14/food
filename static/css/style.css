@@ -1,0 +1,396 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Source+Sans+3:wght@300;400;600&display=swap');
+
+:root {
+    /* Premium Fine Dining Palette */
+    --gold: #D4AF37;
+    --gold-light: #F3E5AB;
+    --gold-dark: #997A15;
+    --text-main: #ffffff;
+    --text-muted: #aaaaaa;
+    
+    /* High-End Glassmorphism Variables */
+    --glass-bg: rgba(18, 18, 18, 0.65);
+    --glass-border: rgba(212, 175, 55, 0.15);
+    --glass-border-hover: rgba(212, 175, 55, 0.8);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Source Sans 3', sans-serif;
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+    background-color: #000;
+}
+
+/* =========================================
+   OMG FEATURE 1: ANIMATED RESTAURANT BACKGROUND
+   ========================================= */
+body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    z-index: -2;
+    background-size: cover;
+    background-position: center;
+    /* Slow Ken Burns Zoom + Image Swap Animation */
+    animation: bgKenBurnsSwap 24s infinite linear;
+    will-change: transform, background-image;
+}
+
+/* Beautiful dark gradient overlay so text remains readable */
+body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    z-index: -1;
+    background: linear-gradient(
+        135deg, 
+        rgba(0, 0, 0, 0.9) 0%, 
+        rgba(20, 20, 20, 0.6) 50%, 
+        rgba(0, 0, 0, 0.8) 100%
+    );
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+}
+
+@keyframes bgKenBurnsSwap {
+    0% { 
+        background-image: url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1);
+    }
+    30% { 
+        background-image: url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1.1);
+    }
+    33% { 
+        background-image: url('https://images.unsplash.com/photo-1550966871-3ed3cdb5ed0c?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1);
+    }
+    63% { 
+        background-image: url('https://images.unsplash.com/photo-1550966871-3ed3cdb5ed0c?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1.1);
+    }
+    66% { 
+        background-image: url('https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1);
+    }
+    96% { 
+        background-image: url('https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1.1);
+    }
+    100% {
+        background-image: url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=2000&q=80'); 
+        transform: scale(1);
+    }
+}
+
+/* =========================================
+   ELEGANT TYPOGRAPHY & HEADER
+   ========================================= */
+h1, h2, h3, h4, h5, .navbar-brand, .menu-heading, .menu-price {
+    font-family: 'Playfair Display', serif;
+}
+
+.navbar {
+    background: rgba(10, 10, 10, 0.75) !important;
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+    padding: 15px 0;
+}
+
+.navbar-brand {
+    color: var(--gold) !important;
+    font-size: 1.8rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    text-shadow: 0 2px 10px rgba(212, 175, 55, 0.2);
+}
+
+.table-text {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.table-text strong {
+    color: var(--gold);
+    font-size: 1.1rem;
+}
+
+.menu-heading {
+    color: var(--gold-light);
+    font-size: 4rem;
+    font-style: italic;
+    text-shadow: 0 5px 15px rgba(0,0,0,0.8);
+    margin-top: 20px;
+}
+
+.divider {
+    height: 2px;
+    width: 80px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 20px auto;
+}
+
+.menu-subtext {
+    color: var(--text-muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-size: 0.9rem;
+}
+
+/* =========================================
+   OMG FEATURE 2: ELEGANT SMALL MENU BOXES
+   ========================================= */
+.card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    overflow: hidden;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: all 0.5s cubic-bezier(0.165, 0.84, 0.44, 1);
+    box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+    position: relative;
+}
+
+/* Card Hover Glow & Lift */
+.card:hover {
+    transform: translateY(-10px) scale(1.02);
+    border-color: var(--glass-border-hover);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.8), 0 0 30px rgba(212, 175, 55, 0.15);
+    background: rgba(25, 25, 25, 0.85);
+}
+
+/* Animated Card Entry on Page Load */
+.col {
+    opacity: 0;
+    transform: translateY(40px);
+    animation: fadeSlideUp 0.8s cubic-bezier(0.165, 0.84, 0.44, 1) forwards;
+}
+
+/* Stagger the entry animations for a cascading grid effect */
+.col:nth-child(1) { animation-delay: 0.1s; }
+.col:nth-child(2) { animation-delay: 0.2s; }
+.col:nth-child(3) { animation-delay: 0.3s; }
+.col:nth-child(4) { animation-delay: 0.4s; }
+.col:nth-child(5) { animation-delay: 0.5s; }
+.col:nth-child(6) { animation-delay: 0.6s; }
+.col:nth-child(7) { animation-delay: 0.7s; }
+.col:nth-child(8) { animation-delay: 0.8s; }
+
+@keyframes fadeSlideUp {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.card-img-top {
+    height: 160px;
+    object-fit: cover;
+    border-bottom: 1px solid var(--glass-border);
+    opacity: 0.8;
+    transition: all 0.5s ease;
+    filter: grayscale(20%);
+}
+
+.card:hover .card-img-top {
+    opacity: 1;
+    filter: grayscale(0%);
+    transform: scale(1.05);
+}
+
+/* Wrapping image in overflow hidden so scale doesn't break border radius */
+.card-img-wrapper {
+    overflow: hidden;
+}
+
+.card-body {
+    padding: 25px 20px;
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    position: relative;
+    z-index: 2;
+}
+
+.card-title {
+    color: var(--gold-light);
+    font-size: 1.3rem;
+    font-weight: 600;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+}
+
+.card-text {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.6;
+    flex-grow: 1;
+    margin-bottom: 25px;
+    font-weight: 300;
+}
+
+.price-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 15px;
+    border-top: 1px dashed rgba(212, 175, 55, 0.2);
+}
+
+.menu-price {
+    color: var(--gold);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+/* =========================================
+   BUTTONS & MICRO-INTERACTIONS
+   ========================================= */
+.btn-gold-outline {
+    background: rgba(212, 175, 55, 0.05);
+    color: var(--gold);
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    padding: 10px 24px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    box-shadow: inset 0 0 0 0 var(--gold);
+}
+
+.btn-gold-outline:hover {
+    background: var(--gold);
+    color: #000;
+    box-shadow: inset 0 0 0 20px var(--gold), 0 5px 15px rgba(212, 175, 55, 0.3);
+}
+
+.btn-add {
+    background: transparent;
+    color: var(--gold);
+    border: 1px solid var(--gold);
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.btn-add:hover {
+    background: var(--gold);
+    color: #000;
+    transform: scale(1.15) rotate(90deg);
+    box-shadow: 0 0 15px rgba(212, 175, 55, 0.4);
+}
+
+/* =========================================
+   MODAL & CART STYLING
+   ========================================= */
+.modal-content {
+    background: rgba(18, 18, 18, 0.95);
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
+    border: 1px solid var(--gold);
+    border-radius: 16px;
+    color: var(--text-main);
+    box-shadow: 0 25px 50px rgba(0,0,0,0.8);
+}
+
+.modal-header {
+    border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+    padding: 25px;
+}
+
+.modal-title {
+    color: var(--gold-light);
+    font-size: 1.8rem;
+    letter-spacing: 2px;
+}
+
+.modal-footer {
+    border-top: 1px solid rgba(212, 175, 55, 0.2);
+    padding: 25px;
+}
+
+.btn-close {
+    filter: invert(80%) sepia(40%) saturate(1000%) hue-rotate(350deg) brightness(110%) contrast(110%);
+    opacity: 0.8;
+}
+
+.btn-close:hover {
+    opacity: 1;
+    transform: rotate(90deg);
+    transition: all 0.3s ease;
+}
+
+/* Custom Cart Items */
+.cart-item {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    padding: 15px 20px;
+    border-radius: 8px;
+    margin-bottom: 15px;
+    border-left: 3px solid var(--gold);
+}
+
+.cart-item-name { color: var(--text-main); font-weight: 600; letter-spacing: 1px; }
+.cart-item-price { color: var(--gold); font-weight: bold; }
+
+/* Elegant Scrollbar */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,0.8); }
+::-webkit-scrollbar-thumb { background: var(--gold-dark); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gold); }
+
+/* Custom Search Bar */
+.custom-search {
+    background: rgba(18, 18, 18, 0.65);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    backdrop-filter: blur(10px);
+    border-radius: 8px;
+    padding: 12px 20px;
+    transition: all 0.3s ease;
+}
+
+.custom-search:focus {
+    background: rgba(25, 25, 25, 0.9);
+    border-color: var(--gold);
+    color: var(--text-main);
+    box-shadow: 0 0 15px rgba(212, 175, 55, 0.2);
+    outline: none;
+}
+
+.custom-search::placeholder {
+    color: var(--text-muted);
+}
+
+/* Active State for Category Buttons */
+.btn-gold-outline.active {
+    background: var(--gold);
+    color: #000;
+    box-shadow: inset 0 0 0 20px var(--gold), 0 5px 15px rgba(212, 175, 55, 0.3);
+}

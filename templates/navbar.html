@@ -1,0 +1,12 @@
+<nav class="navbar navbar-expand-lg sticky-top">
+    <div class="container-fluid px-4">
+        <span class="navbar-brand">THE ARTISAN</span>
+        <div class="ms-auto d-flex align-items-center">
+            <div class="table-text me-3">Table <strong>{{ table_number|default(1) }}</strong></div>
+            <button class="btn btn-gold-outline me-2" data-bs-toggle="modal" data-bs-target="#cartModal">
+                View Order (<span id="cartCount">0</span>)
+            </button>
+            <a href="/login" class="btn btn-gold-outline">Dashboard</a>
+        </div>
+    </div>
+</nav>

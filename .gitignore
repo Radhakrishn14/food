@@ -1,0 +1,7 @@
+**pycache**/
+*.pyc
+instance/database.db
+uploads/
+.env
+.vscode/
+.idea/
