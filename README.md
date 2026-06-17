@@ -63,7 +63,19 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Run Application
+### 3. Configure Supabase
+Menu items, orders, order items and tables are stored in Supabase. Admin login
+still uses local SQLite. Set the following environment variables before running:
+
+```bash
+export SUPABASE_URL="https://<your-project>.supabase.co"
+export SUPABASE_KEY="<your-service_role-key>"
+```
+
+The Supabase project must contain `menu_items`, `orders`, `order_items` and
+`restaurant_tables` tables (matching the columns documented below).
+
+### 4. Run Application
 ```bash
 python app.py
 ```

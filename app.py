@@ -8,14 +8,35 @@ try:
 except Exception:
     qrcode = None
 from io import BytesIO
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from supabase import create_client, Client
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+if not SUPABASE_URL or not SUPABASE_KEY:
+    raise RuntimeError(
+        "SUPABASE_URL and SUPABASE_KEY environment variables must be set"
+    )
+# Accept a full REST URL (".../rest/v1") and normalize to the project base URL
+SUPABASE_URL = SUPABASE_URL.rstrip("/")
+if SUPABASE_URL.endswith("/rest/v1"):
+    SUPABASE_URL = SUPABASE_URL[: -len("/rest/v1")]
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+IST = ZoneInfo("Asia/Kolkata")
 
 def format_ist(timestamp):
-    dt = datetime.fromisoformat(timestamp)
-    dt = dt.replace(tzinfo=ZoneInfo("UTC"))
-    ist = dt.astimezone(ZoneInfo("Asia/Kolkata"))
-    return ist.strftime("%d-%m-%Y %I:%M %p")
+    """Format a stored timestamp (UTC, ISO 8601 or 'YYYY-MM-DD HH:MM:SS') as IST."""
+    if not timestamp:
+        return ''
+    if isinstance(timestamp, datetime):
+        dt = timestamp
+    else:
+        dt = datetime.fromisoformat(str(timestamp).replace('Z', '+00:00'))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST).strftime("%d-%m-%Y %I:%M %p")
 
 app = Flask(__name__)
 app.secret_key = "restaurant_secret_2024"
@@ -39,11 +60,11 @@ def get_db_connection():
     return conn
 
 def init_db():
-    """Initialize database with all tables"""
+    """Initialize the SQLite database used only for admin authentication."""
     conn = sqlite3.connect(DATABASE)
     c = conn.cursor()
-    
-    # Admin users table
+
+    # Admin users table (login stays in SQLite)
     c.execute('''
     CREATE TABLE IF NOT EXISTS admins (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,117 +72,47 @@ def init_db():
         password_hash TEXT NOT NULL
     )
     ''')
-    
-    # Tables in restaurant
-    c.execute('''
-    CREATE TABLE IF NOT EXISTS restaurant_tables (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        table_number INTEGER UNIQUE NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    ''')
-    
-    # Menu items
-    c.execute('''
-    CREATE TABLE IF NOT EXISTS menu_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        description TEXT,
-        price REAL NOT NULL,
-        image TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    ''')
-    
-    # Orders
-    c.execute('''
-    CREATE TABLE IF NOT EXISTS orders (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        table_no INTEGER NOT NULL,
-        total_amount REAL NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        status TEXT DEFAULT 'Pending'
-    )
-    ''')
-    
-    # Order items
-    c.execute('''
-    CREATE TABLE IF NOT EXISTS order_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        order_id INTEGER NOT NULL,
-        menu_item_id INTEGER NOT NULL,
-        quantity INTEGER NOT NULL,
-        price REAL NOT NULL,
-        FOREIGN KEY(order_id) REFERENCES orders(id),
-        FOREIGN KEY(menu_item_id) REFERENCES menu_items(id)
-    )
-    ''')
-    
-    conn.commit()
-    
-    # Lightweight migrations: add missing columns to existing tables if needed
-    # Check orders table columns
-    c.execute("PRAGMA table_info(orders)")
-    cols = [row[1] for row in c.fetchall()]
-    if 'created_at' not in cols:
-        try:
-            c.execute("ALTER TABLE orders ADD COLUMN created_at TIMESTAMP")
-            # populate existing rows with current timestamp
-            try:
-                c.execute("UPDATE orders SET created_at = datetime('now') WHERE created_at IS NULL")
-            except Exception:
-                pass
-        except Exception:
-            pass
-    if 'total_amount' not in cols:
-        try:
-            c.execute("ALTER TABLE orders ADD COLUMN total_amount REAL DEFAULT 0")
-        except Exception:
-            pass
-    if 'status' not in cols:
-        try:
-            c.execute("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'Pending'")
-        except Exception:
-            pass
     conn.commit()
 
     # Create default admin if doesn't exist
     c.execute("SELECT * FROM admins WHERE username = 'admin'")
     if not c.fetchone():
         hashed_password = generate_password_hash('admin123')
-        c.execute("INSERT INTO admins (username, password_hash) VALUES (?, ?)", 
+        c.execute("INSERT INTO admins (username, password_hash) VALUES (?, ?)",
                   ('admin', hashed_password))
         conn.commit()
-    
-    # Create sample tables if empty
-    c.execute("SELECT COUNT(*) FROM restaurant_tables")
-    if c.fetchone()[0] == 0:
-        for i in range(1, 6):
-            c.execute("INSERT INTO restaurant_tables (table_number) VALUES (?)", (i,))
-        conn.commit()
-    
-    # Create sample menu if empty
-    c.execute("SELECT COUNT(*) FROM menu_items")
-    if c.fetchone()[0] == 0:
-        sample_items = [
-            ('Margherita Pizza', 'Classic pizza with fresh mozzarella and basil', 8.99, None),
-            ('Caesar Salad', 'Crisp romaine lettuce with parmesan and croutons', 6.99, None),
-            ('Spaghetti Carbonara', 'Creamy pasta with bacon and parmesan', 10.99, None),
-            ('Grilled Chicken Breast', 'Juicy chicken with seasonal vegetables', 12.99, None),
-            ('Fish Tacos', 'Fresh fish with cabbage slaw and lime crema', 9.99, None),
-            ('Chocolate Cake', 'Rich and moist chocolate layer cake', 5.99, None),
-            ('Iced Tea', 'Refreshing homemade iced tea', 2.99, None),
-            ('Espresso', 'Strong Italian espresso', 2.49, None),
-        ]
-        c.executemany(
-            "INSERT INTO menu_items (name, description, price, image) VALUES (?, ?, ?, ?)",
-            sample_items
-        )
-        conn.commit()
-    
+
     conn.close()
 
 init_db()
+
+# ===========================
+# SUPABASE DATA HELPERS
+# ===========================
+
+def _parse_dt(ts):
+    """Parse a Supabase timestamp into a timezone-aware datetime (UTC if naive)."""
+    dt = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+def _menu_name_map():
+    """Map of menu_item id -> name."""
+    result = supabase.table("menu_items").select("id, name").execute()
+    return {row["id"]: row["name"] for row in result.data}
+
+def _order_items_summary(order_ids):
+    """Map of order_id -> 'Item (xN), ...' summary string."""
+    if not order_ids:
+        return {}
+    name_map = _menu_name_map()
+    result = supabase.table("order_items").select("*").in_("order_id", order_ids).execute()
+    grouped = {}
+    for it in result.data:
+        name = name_map.get(it["menu_item_id"], "Unknown")
+        grouped.setdefault(it["order_id"], []).append(f"{name} (x{it['quantity']})")
+    return {oid: ", ".join(parts) for oid, parts in grouped.items()}
 
 # ===========================
 # CUSTOMER ROUTES
@@ -179,27 +130,18 @@ def table_root():
 @app.route('/table/<int:table_no>')
 def table_menu(table_no):
     """Customer menu page for specific table"""
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM restaurant_tables WHERE table_number = ?", (table_no,))
-    table = c.fetchone()
-    conn.close()
-    
-    if not table:
+    result = supabase.table("restaurant_tables").select("id").eq("table_number", table_no).execute()
+
+    if not result.data:
         return "Table not found", 404
-    
+
     return render_template('menu_new.html', table_number=table_no)
 
 @app.route('/api/menu')
 def api_menu():
     """Get all menu items as JSON"""
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM menu_items ORDER BY id")
-    items = c.fetchall()
-    conn.close()
-    
-    return jsonify([dict(item) for item in items])
+    result = supabase.table("menu_items").select("*").order("id").execute()
+    return jsonify(result.data)
 
 @app.route('/api/orders', methods=['POST'])
 def place_order():
@@ -211,44 +153,36 @@ def place_order():
     
     if not table_no or not items:
         return jsonify({'success': False, 'message': 'Invalid order data'}), 400
-    
+
     try:
-        conn = get_db_connection()
-        c = conn.cursor()
-        
         # Create order
-        c.execute(
-            "INSERT INTO orders (table_no, total_amount) VALUES (?, ?)",
-            (table_no, total_amount)
-        )
-        order_id = c.lastrowid
-        
+        order = supabase.table("orders").insert({
+            "table_no": table_no,
+            "total_amount": total_amount
+        }).execute()
+        order_id = order.data[0]["id"]
+
         # Add order items
         for item in items:
-            c.execute(
-                "INSERT INTO order_items (order_id, menu_item_id, quantity, price) VALUES (?, ?, ?, ?)",
-                (order_id, item['id'], item['quantity'], item['price'])
-            )
-        
-        conn.commit()
-        conn.close()
-        
+            supabase.table("order_items").insert({
+                "order_id": order_id,
+                "menu_item_id": item["id"],
+                "quantity": item["quantity"],
+                "price": item["price"]
+            }).execute()
+
         return jsonify({'success': True, 'order_id': order_id})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/success/<int:order_id>')
 def success(order_id):
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
-    order = c.fetchone()
-    conn.close()
+    result = supabase.table("orders").select("*").eq("id", order_id).execute()
 
-    if not order:
+    if not result.data:
         return "Order not found", 404
 
-    order_dict = dict(order)
+    order_dict = result.data[0]
 
     if order_dict.get('created_at'):
         order_dict['created_at'] = format_ist(order_dict['created_at'])
@@ -313,52 +247,34 @@ def admin_required(f):
 @admin_required
 def dashboard():
     """Admin dashboard"""
-    conn = get_db_connection()
-    c = conn.cursor()
-    
+    all_orders = supabase.table("orders").select("*").execute().data
+
     # Get statistics
-    c.execute("SELECT COUNT(*) as total FROM orders")
-    total_orders = c.fetchone()[0]
-    
-    c.execute("""
-        SELECT COUNT(*) as today_count FROM orders 
-        WHERE DATE(created_at) = DATE('now')
-    """)
-    today_orders = c.fetchone()[0]
-    
-    c.execute("SELECT SUM(total_amount) as revenue FROM orders")
-    revenue_result = c.fetchone()[0]
-    revenue = revenue_result if revenue_result else 0
-    
-    c.execute("SELECT COUNT(DISTINCT table_no) as active_tables FROM orders WHERE DATE(created_at) = DATE('now')")
-    active_tables = c.fetchone()[0]
-    
-    # Get recent orders
-    c.execute("""
-        SELECT o.id, o.table_no, o.total_amount, o.created_at, o.status, 
-               GROUP_CONCAT(m.name || ' (x' || oi.quantity || ')', ', ') as items
-        FROM orders o
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        LEFT JOIN menu_items m ON oi.menu_item_id = m.id
-        GROUP BY o.id
-        ORDER BY o.created_at DESC
-        LIMIT 100
-    """)
-    
-    recent_orders_data = c.fetchall()
+    total_orders = len(all_orders)
+    revenue = sum((o.get('total_amount') or 0) for o in all_orders)
+
+    today_ist = datetime.now(IST).date()
+    todays_orders = [
+        o for o in all_orders
+        if o.get('created_at') and _parse_dt(o['created_at']).astimezone(IST).date() == today_ist
+    ]
+    today_orders = len(todays_orders)
+    active_tables = len({o['table_no'] for o in todays_orders})
+
+    # Get recent orders (most recent first, capped at 100)
+    recent = sorted(all_orders, key=lambda o: o.get('created_at') or '', reverse=True)[:100]
+    summary = _order_items_summary([o['id'] for o in recent])
     recent_orders = []
-    for row in recent_orders_data:
+    for o in recent:
         recent_orders.append({
-            'id': row[0],
-            'table_no': row[1],
-            'total_amount': row[2],
-            'created_at': format_ist(row[3]) if row[3] else '',
-            'status': row[4],
-            'order_items': row[5]
+            'id': o['id'],
+            'table_no': o['table_no'],
+            'total_amount': o['total_amount'],
+            'created_at': format_ist(o.get('created_at')) if o.get('created_at') else '',
+            'status': o.get('status'),
+            'order_items': summary.get(o['id'])
         })
-    
-    conn.close()
-    
+
     return render_template('dashboard_new.html', 
                          total_orders=total_orders,
                          today_orders=today_orders,
@@ -374,22 +290,18 @@ def export_excel():
     except ImportError:
         return 'pandas and openpyxl are required to export Excel', 500
 
-    conn = get_db_connection()
-    df = pd.read_sql_query(
-        '''
-        SELECT o.id,
-               o.table_no,
-               o.total_amount,
-               o.created_at,
-               GROUP_CONCAT(m.name || ' (x' || oi.quantity || ')', ', ') AS items
-        FROM orders o
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        LEFT JOIN menu_items m ON oi.menu_item_id = m.id
-        GROUP BY o.id
-        ORDER BY o.id DESC
-        LIMIT 100
-        ''', conn)
-    conn.close()
+    all_orders = supabase.table("orders").select("*").order("id", desc=True).limit(100).execute().data
+    summary = _order_items_summary([o['id'] for o in all_orders])
+    df = pd.DataFrame([
+        {
+            'id': o['id'],
+            'table_no': o['table_no'],
+            'total_amount': o['total_amount'],
+            'created_at': o.get('created_at'),
+            'items': summary.get(o['id'])
+        }
+        for o in all_orders
+    ])
 
     output = BytesIO()
     try:
@@ -416,23 +328,8 @@ def export_pdf():
     except ImportError:
         return 'reportlab is required to export PDF', 500
 
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute('''
-        SELECT o.id,
-               o.table_no,
-               o.total_amount,
-               GROUP_CONCAT(m.name || ' (x' || oi.quantity || ')', ', ') AS items,
-               o.created_at
-        FROM orders o
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        LEFT JOIN menu_items m ON oi.menu_item_id = m.id
-        GROUP BY o.id
-        ORDER BY o.id DESC
-        LIMIT 100
-    ''')
-    rows = c.fetchall()
-    conn.close()
+    rows = supabase.table("orders").select("*").order("id", desc=True).limit(100).execute().data
+    summary = _order_items_summary([o['id'] for o in rows])
 
     data = [
         ['Order ID', 'Table', 'Amount', 'Items', 'Date']
@@ -441,9 +338,9 @@ def export_pdf():
         data.append([
             row['id'],
             row['table_no'],
-            f"₹{row['total_amount']:.2f}",
-            row['items'] or 'No items',
-            row['created_at']
+            f"₹{(row['total_amount'] or 0):.2f}",
+            summary.get(row['id']) or 'No items',
+            row.get('created_at')
         ])
 
     output = BytesIO()
@@ -469,33 +366,21 @@ def export_pdf():
 @admin_required
 def api_all_orders():
     """Get all orders as JSON"""
-    conn = get_db_connection()
-    c = conn.cursor()
-    
-    c.execute("""
-        SELECT o.id, o.table_no, o.total_amount, o.created_at, o.status,
-               GROUP_CONCAT(m.name || ' (x' || oi.quantity || ')', ', ') as items
-        FROM orders o
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        LEFT JOIN menu_items m ON oi.menu_item_id = m.id
-        GROUP BY o.id
-        ORDER BY o.created_at DESC
-    """)
-    
-    orders_data = c.fetchall()
+    all_orders = supabase.table("orders").select("*").execute().data
+    all_orders.sort(key=lambda o: o.get('created_at') or '', reverse=True)
+    summary = _order_items_summary([o['id'] for o in all_orders])
+
     orders = []
-    for row in orders_data:
+    for o in all_orders:
         orders.append({
-            'id': row[0],
-            'table_no': row[1],
-            'total_amount': row[2],
-            'created_at': format_ist(row[3]) if row[3] else '',
-            'status': row[4],
-            'order_items': row[5]
+            'id': o['id'],
+            'table_no': o['table_no'],
+            'total_amount': o['total_amount'],
+            'created_at': format_ist(o.get('created_at')) if o.get('created_at') else '',
+            'status': o.get('status'),
+            'order_items': summary.get(o['id'])
         })
-    
-    conn.close()
-    
+
     return jsonify(orders)
 
 @app.route('/api/orders/<int:order_id>/status', methods=['PUT'])
@@ -504,13 +389,9 @@ def update_order_status(order_id):
     """Update order status"""
     data = request.json
     status = data.get('status')
-    
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
-    conn.commit()
-    conn.close()
-    
+
+    supabase.table("orders").update({"status": status}).eq("id", order_id).execute()
+
     return jsonify({'success': True})
 
 # ===========================
@@ -521,12 +402,9 @@ def update_order_status(order_id):
 @admin_required
 def manage_menu():
     """Menu management page"""
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM menu_items ORDER BY created_at DESC")
-    items = [dict(row) for row in c.fetchall()]
-    conn.close()
-    
+    result = supabase.table("menu_items").select("*").order("created_at", desc=True).execute()
+    items = result.data
+
     return render_template('manage_menu_new.html', items=items)
 
 @app.route('/api/menu-items', methods=['POST'])
@@ -547,17 +425,15 @@ def add_menu_item():
                 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
                 file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
                 image = filename
-        
-        conn = get_db_connection()
-        c = conn.cursor()
-        c.execute(
-            "INSERT INTO menu_items (name, description, price, image) VALUES (?, ?, ?, ?)",
-            (name, description, price, image)
-        )
-        conn.commit()
-        item_id = c.lastrowid
-        conn.close()
-        
+
+        result = supabase.table("menu_items").insert({
+            "name": name,
+            "description": description,
+            "price": price,
+            "image": image
+        }).execute()
+        item_id = result.data[0]["id"]
+
         return jsonify({'success': True, 'id': item_id})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -568,21 +444,16 @@ def update_menu_item(item_id):
     """Update menu item"""
     try:
         data = request.json
-        print("Updating item:", item_id)
-        print(data)
         name = data.get('name')
         description = data.get('description')
         price = float(data.get('price'))
-        
-        conn = get_db_connection()
-        c = conn.cursor()
-        c.execute(
-            "UPDATE menu_items SET name = ?, description = ?, price = ? WHERE id = ?",
-            (name, description, price, item_id)
-        )
-        conn.commit()
-        conn.close()
-        
+
+        supabase.table("menu_items").update({
+            "name": name,
+            "description": description,
+            "price": price
+        }).eq("id", item_id).execute()
+
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -592,12 +463,8 @@ def update_menu_item(item_id):
 def delete_menu_item(item_id):
     """Delete menu item"""
     try:
-        conn = get_db_connection()
-        c = conn.cursor()
-        c.execute("DELETE FROM menu_items WHERE id = ?", (item_id,))
-        conn.commit()
-        conn.close()
-        
+        supabase.table("menu_items").delete().eq("id", item_id).execute()
+
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -610,12 +477,9 @@ def delete_menu_item(item_id):
 @admin_required
 def manage_tables():
     """Table management page"""
-    conn = get_db_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM restaurant_tables ORDER BY table_number")
-    tables = [dict(row) for row in c.fetchall()]
-    conn.close()
-    
+    result = supabase.table("restaurant_tables").select("*").order("table_number").execute()
+    tables = result.data
+
     return render_template('manage_tables_new.html', tables=tables)
 
 @app.route('/api/tables', methods=['POST'])
@@ -624,14 +488,12 @@ def add_table():
     """Add new table"""
     try:
         table_number = int(request.json.get('table_number'))
-        
-        conn = get_db_connection()
-        c = conn.cursor()
-        c.execute("INSERT INTO restaurant_tables (table_number) VALUES (?)", (table_number,))
-        conn.commit()
-        table_id = c.lastrowid
-        conn.close()
-        
+
+        result = supabase.table("restaurant_tables").insert({
+            "table_number": table_number
+        }).execute()
+        table_id = result.data[0]["id"]
+
         return jsonify({'success': True, 'id': table_id})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -641,12 +503,8 @@ def add_table():
 def delete_table(table_id):
     """Delete table"""
     try:
-        conn = get_db_connection()
-        c = conn.cursor()
-        c.execute("DELETE FROM restaurant_tables WHERE id = ?", (table_id,))
-        conn.commit()
-        conn.close()
-        
+        supabase.table("restaurant_tables").delete().eq("id", table_id).execute()
+
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
